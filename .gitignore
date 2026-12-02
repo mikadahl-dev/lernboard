@@ -1,0 +1,4 @@
+/board.json
+/board.json.tmp
+/eingang/*
+!/eingang/.gitkeep

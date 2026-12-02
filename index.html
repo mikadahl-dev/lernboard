@@ -1,0 +1,860 @@
+<!doctype html>
+<html lang="de">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lernboard</title>
+<style>
+:root{font:15px system-ui,sans-serif;color:#202a39;background:#f4f5f8;--accent:#5143ba}
+*[hidden]{display:none!important}*{box-sizing:border-box}body{margin:0;height:100dvh;display:flex;flex-direction:column}
+header{display:flex;align-items:center;gap:9px;padding:12px 20px;background:#fff;border-bottom:1px solid #dfe1ea;flex-wrap:wrap;z-index:2}
+h1{font-size:19px;margin:0 16px 0 0}button{font:inherit;cursor:pointer;border:1px solid #d4d6e2;background:white;color:inherit;border-radius:7px;padding:7px 11px}
+button:hover{background:#eeebff}button.primary{background:var(--accent);color:white;border-color:var(--accent)}
+#status{margin-left:auto;color:#586479;font-size:13px}
+#view{flex:1;overflow:auto;background:radial-gradient(#c7cbd8 1px,transparent 1px) 0 0/20px 20px}
+#view.panning,#view.panning *{cursor:grabbing!important;user-select:none!important}#extent{position:relative}#stage{position:absolute;inset:0 auto auto 0;transform-origin:0 0}
+#edges{position:absolute;z-index:1;left:0;top:0;overflow:visible;pointer-events:none}
+.card{position:absolute;display:flex;flex-direction:column;width:360px;background:white;border:1px solid #d9dce8;border-radius:12px;box-shadow:0 5px 18px #24294814}
+.card.sticky{background:#fff4ad;border-color:#e8cb66}.sticky .note-body{cursor:grab;touch-action:none;user-select:none}.sticky .note-body:focus-visible{outline:2px solid var(--accent);outline-offset:-3px}.sticky .text{user-select:none}#deleteNote{margin-right:auto;color:#912427}.card.chosen{outline:3px solid var(--accent)}.choose-card{position:absolute;z-index:2;right:5px;top:100%;font-size:12px}.card.collapsed .content,.card.collapsed .resize{display:none}.card.collapsed .handle{border-radius:11px}.card-title{min-width:0;overflow-wrap:anywhere;white-space:pre-wrap}.card-actions{display:flex;gap:5px;flex-shrink:0}.card-actions button{padding:3px 6px;font-size:12px}.card.reply{border-color:#d8d0ff}.handle{background:#ebeff8;border-radius:11px 11px 0 0;cursor:grab;touch-action:none;display:flex;justify-content:space-between;align-items:center;gap:10px;padding:12px;font-weight:650;user-select:none}
+.reply .handle{background:#eeebff}.content{padding:14px 14px 20px;display:flex;flex-direction:column;min-height:0;flex:1;overflow:auto}.text{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.55;max-height:360px;overflow:auto;scrollbar-gutter:stable;user-select:text}
+.card.sized .text{max-height:none;flex:1;min-height:40px}.resize{position:absolute;right:0;bottom:0;width:19px;height:19px;padding:0;border:0;background:transparent;touch-action:none;cursor:nwse-resize;border-radius:0 0 10px 0}.resize::after{content:"";position:absolute;right:4px;bottom:4px;width:7px;height:7px;border-right:2px solid #7569aa;border-bottom:2px solid #7569aa}.text h1,.text h2,.text h3,.text h4,.text h5,.text h6{line-height:1.25;margin:.65em 0 .25em}
+.text h1{font-size:1.55em}.text h2{font-size:1.32em}.text h3{font-size:1.15em}
+.text p,.text ul,.text ol,.text blockquote,.text pre{margin:0 0 .65em}
+.text ul,.text ol{padding-left:1.55em}.text pre{background:#eff1f7;padding:9px;border-radius:6px;white-space:pre-wrap}
+.text table{border-collapse:collapse;width:100%;margin:0 0 .65em}.text th,.text td{border:1px solid #d9dce8;padding:6px;vertical-align:top;text-align:left}.text th{background:#eff1f7}.text code{background:#eff1f7;border-radius:3px;padding:0 .15em}.text blockquote{max-height:none;border-left:3px solid #a79ae8;background:#f3efff}
+.hint{margin:8px 0 0;color:#5a6577;font-size:13px}.retry{margin-top:10px}
+::highlight(anchors){background:#f9e39d;color:#252039}
+::highlight(marker){background:#a9eed7;color:#17342b}
+#selection{position:fixed;z-index:4;display:flex;flex-wrap:wrap;max-width:calc(100vw - 12px);gap:5px;padding:4px;background:#fff;border-radius:9px;box-shadow:0 4px 16px #30267833}
+dialog{width:min(540px,94vw);border:1px solid #d9dce8;border-radius:14px;padding:22px;color:inherit}dialog::backdrop{background:#17213c66}
+dialog h2{margin:0 0 14px}label{display:block;margin:12px 0 5px;font-weight:600}
+input,textarea{display:block;width:100%;font:inherit;padding:9px;border:1px solid #bfc4d5;border-radius:7px}textarea{resize:vertical}
+blockquote{margin:0;padding:8px 12px;background:#fff6d8;white-space:pre-wrap;overflow:auto;max-height:130px}
+.actions{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px;margin-top:16px}
+#empty{position:absolute;left:24px;top:16px;background:white;padding:15px;border-radius:9px;max-width:330px;line-height:1.5}
+</style>
+<header>
+<h1>Lernboard</h1>
+<button class="primary" id="add">Text einfügen</button>
+<button id="sticky">Haftnotiz</button>
+<button id="combine" aria-pressed="false">Karten verbinden</button><button id="explainTogether" hidden disabled>Gemeinsam erklären (0)</button>
+<button id="import">Dateien importieren</button><input hidden type="file" id="files" multiple accept=".md,.markdown,.txt">
+<button id="inbox">Eingang laden</button>
+<button id="minus" aria-label="Verkleinern">−</button><button id="reset" aria-label="Zoom zurücksetzen">100 %</button><button id="plus" aria-label="Vergrößern">+</button>
+<span id="status" role="status"></span>
+</header>
+<div id="view"><div id="extent"><div id="stage">
+<svg id="edges" aria-hidden="true"><defs><marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10Z" fill="#6655c8"/></marker></defs><g></g></svg>
+<div id="empty">Füge eine Zusammenfassung hinzu. Markiere anschließend eine Passage, um Codex dazu zu fragen.</div>
+</div></div></div>
+<div hidden id="selection"><button type="button" class="primary" id="askSelection">Codex fragen</button><button type="button" id="markSelection">Markieren</button><button type="button" id="deleteSelection">Text löschen</button></div>
+<dialog id="addDialog"><form id="addForm"><h2>Zusammenfassung einfügen</h2>
+<label for="title">Titel</label><input id="title" placeholder="Zusammenfassung">
+<label for="source">Text oder Markdown</label><textarea id="source" rows="8" required></textarea>
+<div class="actions"><button type="button" data-close>Abbrechen</button><button class="primary">Hinzufügen</button></div></form></dialog>
+<dialog id="stickyDialog"><form id="stickyForm"><h2 id="stickyHeading">Haftnotiz</h2>
+<label for="stickyText">Notiz</label><textarea id="stickyText" rows="6" required></textarea>
+<div class="actions"><button type="button" data-close>Abbrechen</button><button type="button" id="deleteNote" hidden>Löschen</button><button class="primary">Speichern</button></div></form></dialog>
+<dialog id="askDialog"><form id="askForm"><h2>Frage zur Markierung</h2><blockquote id="quote"></blockquote>
+<label for="question">Deine Frage (optional)</label><textarea id="question" rows="3"></textarea>
+<div class="actions"><button type="button" data-close>Abbrechen</button>
+<button type="submit" value="simple" title="Kurze, einfache Erklärung">Simpel</button>
+<button type="submit" class="primary" value="detailed" title="Ausführliche Erklärung">Ausführlich</button>
+<button type="submit" value="context" title="Größenordnung, Vergleich oder Praxisbeispiel">Einordnen</button></div></form></dialog>
+<script type="module">
+const $ = id => document.getElementById(id);
+const view = $('view'), stage = $('stage'), extent = $('extent'), edgeGroup = $('edges').querySelector('g');
+const selectionButton = $('selection');
+const nodes = new Map();
+const running = new Set();
+const explanationModes = {
+  simple: { label: 'Simpel', question: 'Kannst du mir diese Passage kurz und einfach erklären?' },
+  detailed: { label: 'Ausführlich', question: 'Kannst du mir diese Passage ausführlich erklären?' },
+  context: { label: 'Einordnen', question: 'Kannst du diese Passage mit einer Größenordnung oder einem Praxisbeispiel einordnen?' },
+};
+let cards = [];
+let zoom = 1;
+const canvasMargin = 8000;
+let originX = 0;
+let originY = 0;
+let selected;
+let editingNote;
+let combining = false;
+const chosenCards = new Set();
+let combinedSources;
+let queue = Promise.resolve();
+
+async function api(path, method = 'GET', data) {
+  const response = await fetch('/api/' + path, {
+    method,
+    headers: {'Content-Type':'application/json', 'X-Lernboard':'1'},
+    body: data === undefined ? undefined : JSON.stringify(data),
+  });
+  const payload = await response.json();
+  if (!response.ok) throw new Error(payload.error);
+  return payload;
+}
+function status(message) { $('status').textContent = message; }
+function persist() {
+  const snapshot = structuredClone(cards);
+  queue = queue.catch(() => {}).then(() => api('board', 'PUT', snapshot));
+  queue.then(() => status('Gespeichert'), error => status('Speichern fehlgeschlagen. ' + error.message));
+  return queue;
+}
+const segments = new WeakMap();
+
+function markdown(container, source) {
+  const parts = [];
+  segments.set(container, parts);
+  function append(parent, value, start) {
+    if (!value) return;
+    const node = document.createTextNode(value);
+    parent.append(node);
+    parts.push({ node, start, end: start + value.length });
+  }
+  function inline(parent, value, start) {
+    const tokens = /`([^`]+)`|\*\*([^*]+)\*\*|__([^_]+)__|\*([^*]+)\*|_([^_]+)_|\[([^\]]+)\]\(([^\s)]+)\)/gd;
+    let cursor = 0;
+    for (const match of value.matchAll(tokens)) {
+      append(parent, value.slice(cursor, match.index), start + cursor);
+      const group = match.indices.findIndex((pair, index) => index > 0 && pair);
+      const tag = ['','code','strong','strong','em','em','a'][group];
+      const element = document.createElement(tag);
+      if (tag === 'a') {
+        const target = /^#karte-([a-f0-9-]{36})$/i.exec(match[7])?.[1];
+        if (target) {
+          element.href = match[7];
+          element.addEventListener('click', event => {
+            event.preventDefault();
+            const card = cards.find(item => item.id === target);
+            if (card) focusCard(card);
+            else status('Die verlinkte Karte fehlt.');
+          });
+        } else try {
+          const url = new URL(match[7]);
+          if (['http:', 'https:', 'mailto:'].includes(url.protocol)) {
+            element.href = url.href;
+            element.target = '_blank';
+            element.rel = 'noopener noreferrer';
+          }
+        } catch {}
+      }
+      append(element, match[group], start + match.indices[group][0]);
+      parent.append(element);
+      cursor = match.index + match[0].length;
+    }
+    append(parent, value.slice(cursor), start + cursor);
+  }
+  function cells(line) {
+    const entries = [...line.matchAll(/[^|]+/g)];
+    return entries.map(entry => ({
+      value: entry[0].trim(),
+      offset: entry.index + entry[0].length - entry[0].trimStart().length,
+    }));
+  }
+  function tableRow(section, line, start, tag) {
+    const row = document.createElement('tr');
+    for (const cell of cells(line)) {
+      const element = document.createElement(tag);
+      inline(element, cell.value, start + cell.offset);
+      row.append(element);
+    }
+    section.append(row);
+  }
+  const lines = [...source.matchAll(/[^\n]+\n?|\n/g)];
+  let list, paragraph, code, fence, tableBody;
+  for (let index = 0; index < lines.length; index++) {
+    const match = lines[index];
+    const raw = match[0];
+    const line = raw.replace(/\r?\n$/, '');
+    const start = match.index;
+    const delimiter = /^\s*(`{3,}|~{3,})/.exec(line)?.[1];
+    if (code) {
+      if (delimiter?.[0] === fence[0] && delimiter.length >= fence.length) code = null;
+      else append(code, raw, start);
+      continue;
+    }
+    if (delimiter) {
+      fence = delimiter;
+      code = document.createElement('code');
+      const pre = document.createElement('pre');
+      pre.append(code);
+      container.append(pre);
+      list = paragraph = null;
+      continue;
+    }
+    if (tableBody && /^\s*\|/.test(line)) {
+      tableRow(tableBody, line, start, 'td');
+      continue;
+    }
+    tableBody = null;
+    const separator = lines[index + 1]?.[0];
+    if (/^\s*\|/.test(line) && separator && /^\s*\|(?:\s*:?-{3,}:?\s*\|)+\s*$/.test(separator)) {
+      const table = document.createElement('table');
+      const head = document.createElement('thead');
+      tableBody = document.createElement('tbody');
+      tableRow(head, line, start, 'th');
+      table.append(head);
+      table.append(tableBody);
+      container.append(table);
+      index++;
+      list = paragraph = null;
+      continue;
+    }
+    const item = /^(\s*)([-+*]|\d+[.)])\s+(.*)$/.exec(line);
+    if (item) {
+      const tag = /^\d/.test(item[2]) ? 'ol' : 'ul';
+      if (list?.localName !== tag) {
+        list = document.createElement(tag);
+        if (tag === 'ol') list.start = parseInt(item[2], 10);
+        container.append(list);
+      }
+      const li = document.createElement('li');
+      inline(li, item[3], start + line.length - item[3].length);
+      list.append(li);
+      paragraph = null;
+      continue;
+    }
+    list = null;
+    if (!line.trim()) {
+      paragraph = null;
+      continue;
+    }
+    const heading = /^(#{1,6})\s+(.*)$/.exec(line);
+    const quote = /^>\s?(.*)$/.exec(line);
+    const rule = /^\s*(?:-{3,}|\*{3,}|_{3,})\s*$/.test(line);
+    if (heading || quote || rule) {
+      const block = document.createElement(heading ? 'h' + heading[1].length : quote ? 'blockquote' : 'hr');
+      const value = heading ? heading[2] : quote?.[1];
+      if (value) inline(block, value, start + line.length - value.length);
+      container.append(block);
+      paragraph = null;
+      continue;
+    }
+    if (!paragraph) {
+      paragraph = document.createElement('p');
+      container.append(paragraph);
+    }
+    inline(paragraph, raw, start);
+  }
+}
+function rangeFor(card) {
+  const text = nodes.get(card.parent)?.querySelector('.text');
+  const parts = segments.get(text);
+  const first = parts?.find(part => part.end > card.start);
+  const last = parts?.findLast(part => part.start < card.end);
+  if (!first || !last || first.start >= card.end || last.end <= card.start) return;
+  const range = new Range();
+  range.setStart(first.node, Math.max(0, card.start - first.start));
+  range.setEnd(last.node, Math.min(last.node.length, card.end - last.start));
+  return range;
+}
+function draw() {
+  edgeGroup.replaceChildren();
+  const highlights = [];
+  const origin = stage.getBoundingClientRect();
+  for (const card of cards) {
+    const links = card.sourceIds?.map(parent => ({ parent })) || (card.parent ? [card] : []);
+    for (const link of links) {
+    const range = link === card ? rangeFor(card) : undefined;
+    const target = nodes.get(card.id);
+    const parent = nodes.get(link.parent);
+    const fromText = range && !parent?.classList.contains('collapsed');
+    const source = fromText ? parent.querySelector('.text') : parent;
+    if (!target || !source || (link === card && !range && !card.anchorRemoved)) continue;
+    if (range) highlights.push(range);
+    const box = source.getBoundingClientRect();
+    const targetBox = target.getBoundingClientRect();
+    const rects = fromText ? [...range.getClientRects()] : [{ left: box.left, right: box.right, top: box.top + 24 * zoom, bottom: box.top + 24 * zoom }];
+    const rect = rects.find(part => part.bottom > box.top && part.top < box.bottom) || rects[0];
+    if (!rect) continue;
+    const right = targetBox.left >= box.left;
+    const x = ((right ? rect.right : rect.left) - origin.left) / zoom;
+    const anchorY = Math.min(box.bottom - 3, Math.max(box.top + 3, (rect.top + rect.bottom) / 2));
+    const y = (anchorY - origin.top) / zoom;
+    const tx = ((right ? targetBox.left : targetBox.right) - origin.left) / zoom;
+    const ty = (targetBox.top - origin.top) / zoom + 24;
+    const bend = (right ? 1 : -1) * Math.max(30, Math.abs(tx - x) * .45);
+    const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+    path.setAttribute('d', 'M '+x+' '+y+' C '+(x+bend)+' '+y+' '+(tx-bend)+' '+ty+' '+tx+' '+ty);
+    path.setAttribute('stroke', '#6655c8');
+    path.setAttribute('stroke-width', '2');
+    path.setAttribute('fill', 'none');
+    path.setAttribute('marker-end', 'url(#arrow)');
+    edgeGroup.append(path);
+    }
+  }
+  if (CSS.highlights) {
+    CSS.highlights.set('anchors', new Highlight(...highlights));
+    const marks = cards.flatMap(card => (card.marks || [])
+      .map(mark => rangeFor({ ...mark, parent: card.id })).filter(Boolean));
+    const marker = new Highlight(...marks);
+    marker.priority = 1;
+    CSS.highlights.set('marker', marker);
+  }
+}
+function layout() {
+  const left = Math.min(0, ...cards.map(card => card.x));
+  const top = Math.min(0, ...cards.map(card => card.y));
+  const right = Math.max(0, ...cards.map(card => card.x + (nodes.get(card.id)?.offsetWidth || 360)));
+  const bottom = Math.max(0, ...cards.map(card => card.y + (nodes.get(card.id)?.offsetHeight || 0)));
+  const nextOriginX = canvasMargin - left;
+  const nextOriginY = canvasMargin - top;
+  const scrollLeft = view.scrollLeft + (nextOriginX - originX) * zoom;
+  const scrollTop = view.scrollTop + (nextOriginY - originY) * zoom;
+  const originChanged = nextOriginX !== originX || nextOriginY !== originY;
+  originX = nextOriginX;
+  originY = nextOriginY;
+  extent.style.width = (right + originX + canvasMargin) * zoom + 'px';
+  extent.style.height = (bottom + originY + canvasMargin) * zoom + 'px';
+  stage.style.left = originX * zoom + 'px';
+  stage.style.top = originY * zoom + 'px';
+  if (originChanged) view.scrollTo(scrollLeft, scrollTop);
+  stage.style.transform = 'scale(' + zoom + ')';
+  $('reset').textContent = Math.round(zoom * 100) + ' %';
+  draw();
+}
+function cardHeading(card) {
+  if (!card.question) return card.title;
+  if (card.heading) return card.heading;
+  const defaultQuestion = card.sourceIds ? combinedQuestion : explanationModes[card.mode]?.question;
+  if (card.question !== defaultQuestion) return card.question;
+  if (card.sourceIds) return combinedHeading(card.sourceIds);
+  return card.quote?.trim() || card.title;
+}
+const combinedQuestion = 'Wie hängen diese Karten zusammen? Erkläre ihre Gemeinsamkeiten, Unterschiede und Abhängigkeiten.';
+function combinedHeading(ids) {
+  return ids.map(id => cards.find(card => card.id === id))
+    .filter(Boolean).map(card => card.heading || card.question || card.title).join(' · ') || 'Gemeinsame Erklärung';
+}
+function show(card) {
+  let node = nodes.get(card.id);
+  if (!node) {
+    node = document.createElement('article');
+    node.className = 'card' + (card.parent || card.sourceIds ? ' reply' : card.sticky ? ' sticky' : '');
+    node.innerHTML = '<div class="handle"></div><div class="content"></div><button class="resize" aria-label="Kartengröße ändern" title="Ziehen oder Pfeiltasten verwenden"></button>';
+    const handle = node.firstChild;
+    node.querySelector('.content').addEventListener('scroll', draw);
+    const grip = card.sticky ? node.querySelector('.content') : handle;
+    if (card.sticky) {
+      handle.remove();
+      grip.classList.add('note-body');
+      grip.tabIndex = 0;
+      grip.setAttribute('aria-label', 'Haftnotiz bearbeiten');
+      grip.addEventListener('keydown', event => {
+        if (event.key !== 'Enter' && event.key !== ' ') return;
+        event.preventDefault();
+        openNote(card);
+      });
+    } else {
+      const title = document.createElement('span');
+      title.className = 'card-title';
+      title.textContent = cardHeading(card);
+      const actions = document.createElement('div');
+      actions.className = 'card-actions';
+      const toggle = document.createElement('button');
+      toggle.className = 'toggle-card';
+      toggle.onclick = () => {
+        card.collapsed = !card.collapsed;
+        selectionButton.hidden = true;
+        position(card, node);
+        layout();
+        persist();
+      };
+      const remove = document.createElement('button');
+      remove.textContent = 'Löschen';
+      remove.onclick = () => {
+        if (window.confirm('Diese Karte löschen? Verbundene Karten bleiben erhalten.')) deleteCard(card);
+      };
+      actions.append(toggle, remove);
+      handle.append(title, actions);
+    }
+    grip.addEventListener('pointerdown', event => {
+      if (event.button !== 0 || event.target.closest('button')) return;
+      const start = { x: event.clientX, y: event.clientY, left: card.x, top: card.y };
+      grip.setPointerCapture(event.pointerId);
+      selectionButton.hidden = true;
+      let dragged = false;
+      const move = event => {
+        const dx = event.clientX - start.x, dy = event.clientY - start.y;
+        if (card.sticky && !dragged && Math.hypot(dx, dy) < 5) return;
+        dragged = true;
+        card.x = Math.round(start.left + dx / zoom);
+        card.y = Math.round(start.top + dy / zoom);
+        position(card, node);
+        layout();
+      };
+      const release = () => {
+        if (card.sticky && !dragged) openNote(card);
+      };
+      const finish = () => {
+        grip.removeEventListener('pointermove', move);
+        grip.removeEventListener('pointerup', release);
+        grip.removeEventListener('lostpointercapture', finish);
+        if (start.left !== card.x || start.top !== card.y) persist();
+      };
+      grip.addEventListener('pointermove', move);
+      grip.addEventListener('pointerup', release);
+      grip.addEventListener('lostpointercapture', finish);
+    });
+    const resize = node.querySelector('.resize');
+    resize.addEventListener('pointerdown', event => {
+      if (event.button !== 0) return;
+      const start = { x: event.clientX, y: event.clientY, width: node.offsetWidth, height: node.offsetHeight };
+      resize.setPointerCapture(event.pointerId);
+      selectionButton.hidden = true;
+      const move = event => resizeCard(card, node,
+        start.width + (event.clientX - start.x) / zoom,
+        start.height + (event.clientY - start.y) / zoom);
+      const finish = () => {
+        resize.removeEventListener('pointermove', move);
+        resize.removeEventListener('lostpointercapture', finish);
+        if (start.width !== node.offsetWidth || start.height !== node.offsetHeight) persist();
+      };
+      resize.addEventListener('pointermove', move);
+      resize.addEventListener('lostpointercapture', finish);
+    });
+    resize.addEventListener('keydown', event => {
+      const changes = { ArrowLeft: [-20, 0], ArrowRight: [20, 0], ArrowUp: [0, -20], ArrowDown: [0, 20] };
+      const change = changes[event.key];
+      if (!change) return;
+      event.preventDefault();
+      resizeCard(card, node, node.offsetWidth + change[0], node.offsetHeight + change[1]);
+      persist();
+    });
+    const choose = document.createElement('button');
+    choose.className = 'choose-card';
+    choose.onclick = () => {
+      if (chosenCards.has(card.id)) chosenCards.delete(card.id);
+      else chosenCards.add(card.id);
+      updateCombination();
+    };
+    node.append(choose);
+    stage.append(node);
+    nodes.set(card.id, node);
+  }
+  position(card, node);
+  const content = node.querySelector('.content');
+  content.replaceChildren();
+  const text = document.createElement('div');
+  text.className = 'text';
+  text.dataset.card = card.id;
+  markdown(text, card.text || '');
+  text.addEventListener('scroll', draw);
+  content.append(text);
+  if ((card.parent || card.sourceIds) && !card.text) {
+    const message = document.createElement('p');
+    message.className = 'hint';
+    message.textContent = running.has(card.id) ? 'Codex antwortet …' : card.error || 'Antwort steht aus.';
+    content.append(message);
+    if (!running.has(card.id)) {
+      const retry = document.createElement('button');
+      retry.className = 'retry';
+      retry.textContent = 'Antwort anfordern';
+      retry.onclick = () => answer(card);
+      content.append(retry);
+    }
+  }
+  $('empty').hidden = true;
+  updateCombination();
+}
+function position(card, node) {
+  node.style.left = card.x + 'px';
+  node.style.top = card.y + 'px';
+  node.style.width = card.width ? card.width + 'px' : '';
+  node.style.height = card.height && !card.collapsed ? card.height + 'px' : '';
+  node.classList.toggle('collapsed', Boolean(card.collapsed));
+  const toggle = node.querySelector('.toggle-card');
+  if (toggle) {
+    toggle.textContent = card.collapsed ? 'Aufklappen' : 'Einklappen';
+    toggle.setAttribute('aria-expanded', String(!card.collapsed));
+  }
+  node.classList.toggle('sized', Boolean(card.height));
+}
+function resizeCard(card, node, width, height) {
+  card.width = Math.max(220, Math.round(width));
+  card.height = Math.max(145, Math.round(height));
+  position(card, node);
+  layout();
+}
+function addSource(title, text, inputFile, sticky = false) {
+  const bottom = cards.filter(card => !card.parent).reduce((max, card) => Math.max(max, card.y + nodes.get(card.id).offsetHeight + 28), 32);
+  const card = {
+    id: crypto.randomUUID(), title, text, inputFile, sticky,
+    x: sticky ? Math.round(view.scrollLeft / zoom - originX + 32) : 32,
+    y: sticky ? Math.round(view.scrollTop / zoom - originY + 32) : bottom,
+  };
+  if (sticky) {
+    card.width = 250;
+    card.height = 190;
+    while (cards.some(other => Math.abs(other.x - card.x) < 40 && Math.abs(other.y - card.y) < 40)) {
+      card.x += 45;
+      card.y += 45;
+    }
+  }
+  cards.push(card);
+  show(card);
+  layout();
+  return card;
+}
+function focusCard(card) {
+  nodes.get(card.id).scrollIntoView({ block:'nearest', inline:'nearest', behavior:'smooth' });
+}
+function readSelection() {
+  selectionButton.hidden = true;
+  const selection = getSelection();
+  if (!selection.rangeCount || selection.isCollapsed) return;
+  const range = selection.getRangeAt(0);
+  const text = range.commonAncestorContainer.parentElement?.closest('.text')
+    || (range.commonAncestorContainer.nodeType === Node.ELEMENT_NODE && range.commonAncestorContainer.closest('.text'));
+  if (combining || text?.closest('.sticky')) return;
+  const parts = segments.get(text)?.filter(part =>
+    range.intersectsNode(part.node) &&
+    (part.node !== range.startContainer || range.startOffset < part.node.length) &&
+    (part.node !== range.endContainer || range.endOffset > 0));
+  const quote = selection.toString();
+  if (!parts?.length || !quote.trim()) return;
+  const first = parts[0], last = parts.at(-1);
+  selected = {
+    parent: text.dataset.card,
+    start: first.start + (range.startContainer === first.node ? range.startOffset : 0),
+    end: range.endContainer === last.node ? last.start + range.endOffset : last.end,
+    quote,
+  };
+  const card = cards.find(item => item.id === selected.parent);
+  const marked = card.marks?.some(mark => mark.start <= selected.start && mark.end >= selected.end);
+  $('markSelection').textContent = marked ? 'Markierung entfernen' : 'Markieren';
+  const rect = range.getBoundingClientRect();
+  selectionButton.hidden = false;
+  selectionButton.style.left = Math.max(6, Math.min(rect.left, innerWidth - selectionButton.offsetWidth - 6)) + 'px';
+  selectionButton.style.top = Math.max(6, Math.min(rect.bottom + 6, innerHeight - selectionButton.offsetHeight - 6)) + 'px';
+}
+document.addEventListener('selectionchange', readSelection);
+view.addEventListener('scroll', () => { selectionButton.hidden = true; });
+selectionButton.addEventListener('pointerdown', event => event.preventDefault());
+$('markSelection').onclick = () => {
+  const { parent, start, end } = selected;
+  const card = cards.find(item => item.id === parent);
+  if (!card) return;
+  const marks = card.marks || [];
+  if (marks.some(mark => mark.start <= start && mark.end >= end)) {
+    card.marks = marks.flatMap(mark => {
+      if (mark.end <= start || mark.start >= end) return [mark];
+      const parts = [];
+      if (mark.start < start) parts.push({ start: mark.start, end: start });
+      if (mark.end > end) parts.push({ start: end, end: mark.end });
+      return parts;
+    });
+  } else {
+    const ordered = [...marks, { start, end }].sort((a, b) => a.start - b.start);
+    card.marks = [];
+    for (const mark of ordered) {
+      const last = card.marks.at(-1);
+      if (last && last.end >= mark.start) last.end = Math.max(last.end, mark.end);
+      else card.marks.push({ ...mark });
+    }
+  }
+  getSelection().removeAllRanges();
+  selectionButton.hidden = true;
+  draw();
+  persist();
+};
+function offsetAfterDeletion(offset, start, end) {
+  if (offset <= start) return offset;
+  if (offset >= end) return offset - (end - start);
+  return start;
+}
+async function contentFingerprint(text) {
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
+  return Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, '0')).join('');
+}
+$('deleteSelection').onclick = async () => {
+  const { parent, start, end } = selected;
+  const card = cards.find(item => item.id === parent);
+  if (!card || !window.confirm('Ausgewählten Text aus dieser Karte löschen?')) return;
+  const previous = card.text;
+  if (card.inputFile && !card.inputFingerprint) {
+    card.inputFingerprint = await contentFingerprint(previous);
+  }
+  if (!cards.includes(card) || card.text !== previous) return;
+  let first = start, last = end;
+  // Remove a pair of delimiters when its entire visible content is deleted.
+  for (const marker of ['**', '__', '`', '*', '_']) {
+    if (first >= marker.length && previous.slice(first - marker.length, first) === marker &&
+        previous.slice(last, last + marker.length) === marker &&
+        !previous.slice(first, last).includes(marker)) {
+      first -= marker.length;
+      last += marker.length;
+      break;
+    }
+  }
+  card.text = previous.slice(0, first) + previous.slice(last);
+  const update = item => {
+    item.start = offsetAfterDeletion(item.start, first, last);
+    item.end = offsetAfterDeletion(item.end, first, last);
+    return item.start < item.end;
+  };
+  if (card.marks) card.marks = card.marks.filter(update);
+  for (const child of cards.filter(item => item.parent === card.id && !item.anchorRemoved)) {
+    if (!update(child)) child.anchorRemoved = true;
+  }
+  getSelection().removeAllRanges();
+  selectionButton.hidden = true;
+  show(card);
+  layout();
+  persist();
+};
+$('askSelection').onclick = () => {
+  combinedSources = undefined;
+  $('quote').textContent = selected.quote;
+  $('askForm').reset();
+  $('askDialog').showModal();
+  selectionButton.hidden = true;
+};
+async function answer(card) {
+  if (running.has(card.id)) return;
+  running.add(card.id);
+  show(card);
+  layout();
+  try {
+    await persist();
+    const seen = new Set();
+    const chain = [];
+    function addContext(id) {
+      const parent = cards.find(item => item.id === id);
+      if (!parent || seen.has(id)) return;
+      seen.add(id);
+      for (const ancestor of parent.sourceIds || (parent.parent ? [parent.parent] : [])) addContext(ancestor);
+      chain.push({ id: parent.id, title: parent.title, question: parent.question, text: parent.text });
+    }
+    for (const id of card.sourceIds || [card.parent]) addContext(id);
+    const sources = card.sourceIds?.map(id => cards.find(item => item.id === id))
+      .filter(source => source?.text)
+      .map(({ id, title, question, text }) => ({ id, title, question, text }));
+    if (sources && sources.length < 2) {
+      throw new Error('Für diese gemeinsame Erklärung fehlen inzwischen Quellkarten.');
+    }
+    const result = await api('ask', 'POST', {
+      question: card.question, selection: card.quote, context: chain, mode: card.mode, sources, cardId: card.id,
+    });
+    card.text = result.answer;
+    delete card.error;
+  } catch (error) {
+    card.error = error.message;
+  } finally {
+    running.delete(card.id);
+    if (cards.includes(card)) {
+      show(card);
+      layout();
+      persist();
+    }
+  }
+}
+function updateCombination() {
+  $('combine').setAttribute('aria-pressed', String(combining));
+  $('combine').textContent = combining ? 'Auswahl abbrechen' : 'Karten verbinden';
+  $('explainTogether').hidden = !combining;
+  $('explainTogether').disabled = chosenCards.size < 2;
+  $('explainTogether').textContent = 'Gemeinsam erklären (' + chosenCards.size + ')';
+  for (const [id, node] of nodes) {
+    const choose = node.querySelector('.choose-card');
+    const active = chosenCards.has(id);
+    const card = cards.find(item => item.id === id);
+    choose.hidden = !combining || card.sticky || !card.text;
+    choose.textContent = active ? 'Ausgewählt' : 'Auswählen';
+    choose.setAttribute('aria-pressed', String(active));
+    node.classList.toggle('chosen', active);
+  }
+}
+$('combine').onclick = () => {
+  combining = !combining;
+  chosenCards.clear();
+  selectionButton.hidden = true;
+  updateCombination();
+};
+$('explainTogether').onclick = () => {
+  if (chosenCards.size < 2) return;
+  combinedSources = [...chosenCards];
+  $('quote').textContent = combinedSources.map(id => {
+    const card = cards.find(item => item.id === id);
+    return card.question || card.title;
+  }).join(' · ');
+  $('askForm').reset();
+  $('askDialog').showModal();
+};
+$('askForm').onsubmit = event => {
+  event.preventDefault();
+  const mode = event.submitter?.value || 'detailed';
+  const isCombined = Boolean(combinedSources);
+  const typedQuestion = $('question').value.trim();
+  const question = typedQuestion || (isCombined ? combinedQuestion : explanationModes[mode].question);
+  const heading = typedQuestion || (isCombined ? combinedHeading(combinedSources) : selected.quote.trim());
+  const sources = combinedSources ? cards.filter(card => combinedSources.includes(card.id))
+    : [cards.find(card => card.id === selected.parent)];
+  const x = Math.max(...sources.map(card => card.x + nodes.get(card.id).offsetWidth)) + 105;
+  let y = Math.min(...sources.map(card => card.y));
+  for (const card of cards.filter(card => card.x < x + 385 && card.x + nodes.get(card.id).offsetWidth + 25 > x).sort((a,b) => a.y - b.y)) {
+    const bottom = card.y + nodes.get(card.id).offsetHeight + 28;
+    if (y + 400 > card.y && y < bottom) y = bottom;
+  }
+  const anchor = isCombined ? { sourceIds: combinedSources } : selected;
+  const title = isCombined ? 'Gemeinsame Erklärung' : 'Nachfrage';
+  const card = { ...anchor, id: crypto.randomUUID(), title, question, heading, mode, text:'', x, y };
+  if (isCombined) {
+    combinedSources = undefined;
+    combining = false;
+    chosenCards.clear();
+  }
+  cards.push(card);
+  $('askDialog').close();
+  getSelection().removeAllRanges();
+  answer(card);
+  focusCard(card);
+};
+$('add').onclick = () => { $('addForm').reset(); $('addDialog').showModal(); };
+$('addForm').onsubmit = event => {
+  event.preventDefault();
+  if (!$('source').value.trim()) return;
+  const card = addSource($('title').value.trim() || 'Zusammenfassung', $('source').value);
+  $('addDialog').close();
+  persist();
+  focusCard(card);
+};
+function openNote(card) {
+  editingNote = card;
+  $('stickyText').value = card?.text || '';
+  $('stickyHeading').textContent = card ? 'Haftnotiz bearbeiten' : 'Neue Haftnotiz';
+  $('deleteNote').hidden = !card;
+  $('stickyDialog').showModal();
+}
+$('sticky').onclick = () => openNote();
+function deleteCard(card) {
+  cards = cards.filter(item => item.id !== card.id);
+  nodes.get(card.id).remove();
+  nodes.delete(card.id);
+  chosenCards.delete(card.id);
+  selectionButton.hidden = true;
+  $('empty').hidden = Boolean(cards.length);
+  updateCombination();
+  layout();
+  persist();
+}
+$('deleteNote').onclick = () => {
+  if (!editingNote) return;
+  deleteCard(editingNote);
+  editingNote = undefined;
+  $('stickyDialog').close();
+};
+$('stickyForm').onsubmit = event => {
+  event.preventDefault();
+  const text = $('stickyText').value;
+  if (!text.trim()) return;
+  let card = editingNote;
+  if (card) {
+    card.text = text;
+    show(card);
+    layout();
+  } else {
+    card = addSource('Haftnotiz', text, undefined, true);
+  }
+  $('stickyDialog').close();
+  persist();
+  focusCard(card);
+};
+for (const button of document.querySelectorAll('[data-close]')) button.onclick = () => button.closest('dialog').close();
+$('import').onclick = () => $('files').click();
+$('files').onchange = async event => {
+  try {
+    for (const file of event.target.files) {
+      const text = await file.text();
+      if (text.trim()) addSource(file.name, text);
+    }
+    await persist();
+  } catch (error) { status(error.message); }
+  finally { event.target.value = ''; }
+};
+async function syncInbox() {
+  const files = await api('inbox');
+  let count = 0;
+  for (const file of files) {
+    const versions = cards.filter(card => card.inputFile === file.name);
+    const hasOriginal = versions.some(card => card.text === file.text);
+    const fingerprint = versions.some(card => card.inputFingerprint) ? await contentFingerprint(file.text) : undefined;
+    if (file.text.trim() && !hasOriginal && !versions.some(card => fingerprint && card.inputFingerprint === fingerprint)) {
+      addSource(file.title, file.text, file.name);
+      count++;
+    }
+  }
+  if (count) await persist();
+  return count;
+}
+$('inbox').onclick = async () => {
+  try {
+    const count = await syncInbox();
+    status(count ? count + ' Datei(en) geladen' : 'Keine neuen Dateien im Eingang');
+  } catch (error) { status(error.message); }
+};
+function changeZoom(value, x = view.clientWidth / 2, y = view.clientHeight / 2) {
+  const next = Math.min(2.5, Math.max(.25, value));
+  if (next === zoom) return;
+  const ratio = next / zoom;
+  const left = (view.scrollLeft + x) * ratio - x;
+  const top = (view.scrollTop + y) * ratio - y;
+  zoom = next;
+  selectionButton.hidden = true;
+  layout();
+  view.scrollTo(left, top);
+}
+view.addEventListener('wheel', event => {
+  const card = event.target.closest('.card');
+  const scale = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? view.clientHeight : 1;
+  if (card) {
+    event.preventDefault();
+    const content = card.querySelector('.content');
+    const text = content.querySelector('.text');
+    const vertical = text.scrollHeight > text.clientHeight ? text : content;
+    const horizontal = text.scrollWidth > text.clientWidth ? text : content;
+    vertical.scrollTop += event.deltaY * scale;
+    horizontal.scrollLeft += event.deltaX * scale;
+    return;
+  }
+  if (event.shiftKey) return;
+  event.preventDefault();
+  const box = view.getBoundingClientRect();
+  const delta = (event.deltaY || event.deltaX) * scale;
+  changeZoom(zoom * Math.exp(-delta * .0015), event.clientX - box.left, event.clientY - box.top);
+}, { passive: false });
+$('minus').onclick = () => changeZoom(zoom - .15);
+$('plus').onclick = () => changeZoom(zoom + .15);
+$('reset').onclick = () => changeZoom(1);
+window.addEventListener('resize', layout);
+let pan;
+view.addEventListener('pointerdown', event => {
+  if (event.button !== 2) return;
+  event.preventDefault();
+  selectionButton.hidden = true;
+  view.classList.add('panning');
+  pan = { x:event.clientX, y:event.clientY, left:view.scrollLeft, top:view.scrollTop };
+  view.setPointerCapture(event.pointerId);
+});
+view.addEventListener('pointermove', event => {
+  if (!pan) return;
+  view.scrollLeft = pan.left + pan.x - event.clientX;
+  view.scrollTop = pan.top + pan.y - event.clientY;
+});
+view.addEventListener('contextmenu', event => event.preventDefault());
+view.addEventListener('lostpointercapture', () => {
+  pan = undefined;
+  view.classList.remove('panning');
+});
+const toolbarButtons = [...document.querySelectorAll('header button')];
+toolbarButtons.forEach(button => { button.disabled = true; });
+try {
+  cards = await api('board');
+  cards.forEach(show);
+  layout();
+  toolbarButtons.forEach(button => { button.disabled = false; });
+  await syncInbox();
+  if (cards.length) focusCard(cards[0]);
+} catch (error) { status('Laden fehlgeschlagen. ' + error.message); }
+</script>
+</html>
